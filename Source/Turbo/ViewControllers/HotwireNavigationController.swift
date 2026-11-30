@@ -55,6 +55,20 @@ open class HotwireNavigationController: UINavigationController {
         return poppedViewController
     }
 
+    open override func popToRootViewController(animated: Bool) -> [UIViewController]? {
+        if let rootViewController = viewControllers.first {
+            setReasons(forPopTo: rootViewController)
+        }
+
+        return super.popToRootViewController(animated: animated)
+    }
+
+    open override func popToViewController(_ viewController: UIViewController, animated: Bool) -> [UIViewController]? {
+        setReasons(forPopTo: viewController)
+
+        return super.popToViewController(viewController, animated: animated)
+    }
+
     open override func setViewControllers(_ viewControllers: [UIViewController], animated: Bool) {
         if Hotwire.config.hideTabBarWhenPushed {
             for (index, viewController) in viewControllers.enumerated() {
@@ -94,5 +108,21 @@ open class HotwireNavigationController: UINavigationController {
         }
 
         super.viewWillDisappear(animated)
+    }
+
+    /// A pop to an earlier view controller reveals it just as a single pop does. Without the
+    /// `.revealedByPop` reason, a view controller that last appeared because its tab was selected
+    /// would keep `.tabSelected` and skip its `VisitableDelegate` callbacks when revealed.
+    private func setReasons(forPopTo revealedViewController: UIViewController) {
+        guard viewControllers.contains(revealedViewController),
+              revealedViewController !== topViewController else { return }
+
+        if let poppedVisitableViewController = topViewController as? VisitableViewController {
+            poppedVisitableViewController.disappearReason = .poppedFromNavigationStack
+        }
+
+        if let revealedVisitableViewController = revealedViewController as? VisitableViewController {
+            revealedVisitableViewController.appearReason = .revealedByPop
+        }
     }
 }
