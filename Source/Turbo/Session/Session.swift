@@ -112,12 +112,14 @@ public class Session: NSObject {
 
     private var activatedVisitable: Visitable?
 
-    private func activateVisitable(_ visitable: Visitable) {
-        guard !isActivatedVisitable(visitable) else { return }
+    @discardableResult
+    private func activateVisitable(_ visitable: Visitable) -> Bool {
+        guard !isActivatedVisitable(visitable) else { return false }
 
         deactivateActivatedVisitable()
         visitable.activateVisitableWebView(webView)
         activatedVisitable = visitable
+        return true
     }
 
     private func deactivateActivatedVisitable() {
@@ -184,7 +186,10 @@ extension Session: VisitDelegate {
         guard !visit.isPageRefresh else { return }
 
         visit.visitable.showVisitableScreenshot()
-        activateVisitable(visit.visitable)
+
+        if activateVisitable(visit.visitable) {
+            visit.visitable.prepareVisitableScrollPosition(restoring: visit.options.action == .restore)
+        }
     }
 
     func visitDidStart(_ visit: Visit) {

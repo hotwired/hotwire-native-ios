@@ -34,6 +34,11 @@ open class VisitableView: UIView {
     }
 
     open func deactivateWebView() {
+        if let scrollView = webView?.scrollView {
+            wasScrolledWhenDeactivated = scrollView.contentOffset.y > -scrollView.adjustedContentInset.top
+        }
+        isSettlingAtTopOfContent = false
+
         removeRefreshControl()
         webView?.removeFromSuperview()
         webView = nil
@@ -42,6 +47,43 @@ open class VisitableView: UIView {
 
     private func showOrHideWebView() {
         webView?.isHidden = isShowingScreenshot
+    }
+
+    // MARK: Scroll Position
+
+    private var wasScrolledWhenDeactivated = false
+    private var isSettlingAtTopOfContent = false
+
+    /// Positions the web view for a visit that just moved it to this view.
+    ///
+    /// The web view arrives at the offset the previous screen left it at, and
+    /// the navigation bar takes that for a scrolled page: a large title lays
+    /// out collapsed and stays that way once the page renders at the top. So
+    /// the web view starts at the top of its content instead. A screen that is
+    /// restored to a scrolled position is left as it is.
+    func prepareScrollPosition(restoring: Bool) {
+        guard !(restoring && wasScrolledWhenDeactivated), let scrollView = webView?.scrollView else { return }
+
+        // The top inset of this screen is only known once it is laid out, so go
+        // far enough above the top for any large title to expand, and settle
+        // at the top in the next layout.
+        var offset = scrollView.contentOffset
+        offset.y = -scrollView.adjustedContentInset.top - scrollView.bounds.height
+        scrollView.setContentOffset(offset, animated: false)
+
+        isSettlingAtTopOfContent = true
+        setNeedsLayout()
+    }
+
+    private func settleAtTopOfContent() {
+        guard isSettlingAtTopOfContent, window != nil, let scrollView = webView?.scrollView else { return }
+
+        isSettlingAtTopOfContent = false
+
+        let top = -scrollView.adjustedContentInset.top
+        if scrollView.contentOffset.y < top {
+            scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: top), animated: false)
+        }
     }
 
     // MARK: Large Title
@@ -54,6 +96,7 @@ open class VisitableView: UIView {
     override open func layoutSubviews() {
         super.layoutSubviews()
         updateExpandedTopSafeAreaInset()
+        settleAtTopOfContent()
     }
 
     override open func safeAreaInsetsDidChange() {
