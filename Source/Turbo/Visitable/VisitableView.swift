@@ -34,6 +34,11 @@ open class VisitableView: UIView {
     }
 
     open func deactivateWebView() {
+        if let scrollView = webView?.scrollView {
+            wasScrolledWhenDeactivated = scrollView.contentOffset.y > -scrollView.adjustedContentInset.top
+        }
+        isSettlingAtTopOfContent = false
+
         removeRefreshControl()
         webView?.removeFromSuperview()
         webView = nil
@@ -42,6 +47,95 @@ open class VisitableView: UIView {
 
     private func showOrHideWebView() {
         webView?.isHidden = isShowingScreenshot
+    }
+
+    // MARK: Scroll Position
+
+    private var wasScrolledWhenDeactivated = false
+    private var isSettlingAtTopOfContent = false
+
+    /// Positions the web view for a visit that just moved it to this view.
+    ///
+    /// The web view arrives at the offset the previous screen left it at, and
+    /// the navigation bar takes that for a scrolled page: a large title lays
+    /// out collapsed and stays that way once the page renders at the top. So
+    /// the web view starts at the top of its content instead. A screen that is
+    /// restored to a scrolled position is left as it is.
+    func prepareScrollPosition(restoring: Bool) {
+        guard !(restoring && wasScrolledWhenDeactivated), let scrollView = webView?.scrollView else { return }
+
+        // The top inset of this screen is only known once it is laid out, so go
+        // far enough above the top for any large title to expand, and settle
+        // at the top in the next layout.
+        var offset = scrollView.contentOffset
+        offset.y = -scrollView.adjustedContentInset.top - scrollView.bounds.height
+        scrollView.setContentOffset(offset, animated: false)
+
+        isSettlingAtTopOfContent = true
+        setNeedsLayout()
+    }
+
+    private func settleAtTopOfContent() {
+        guard isSettlingAtTopOfContent, window != nil, let scrollView = webView?.scrollView else { return }
+
+        isSettlingAtTopOfContent = false
+
+        let top = -scrollView.adjustedContentInset.top
+        if scrollView.contentOffset.y < top {
+            scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: top), animated: false)
+        }
+    }
+
+    // MARK: Large Title
+
+    /// The largest top safe area inset seen at the current size, which is the
+    /// inset while the navigation bar shows its large title.
+    private var expandedTopSafeAreaInset: CGFloat = 0
+    private var expandedTopSafeAreaInsetSize: CGSize = .zero
+
+    override open func layoutSubviews() {
+        super.layoutSubviews()
+        updateExpandedTopSafeAreaInset()
+        settleAtTopOfContent()
+    }
+
+    override open func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        updateExpandedTopSafeAreaInset()
+    }
+
+    private func updateExpandedTopSafeAreaInset() {
+        if bounds.size != expandedTopSafeAreaInsetSize {
+            expandedTopSafeAreaInsetSize = bounds.size
+            expandedTopSafeAreaInset = safeAreaInsets.top
+        } else {
+            expandedTopSafeAreaInset = max(expandedTopSafeAreaInset, safeAreaInsets.top)
+        }
+    }
+
+    /// Expands the navigation bar's large title again if it collapsed while the
+    /// page was loading and the web view is still scrolled to the top.
+    ///
+    /// The first paint of a page can change the web view's zoom scale, which
+    /// moves the content offset for a moment. The navigation bar follows that
+    /// offset and collapses, and UIKit doesn't expand it again on its own.
+    func expandCollapsedLargeTitle() {
+        guard let scrollView = webView?.scrollView,
+              !scrollView.isTracking, !scrollView.isDragging, !scrollView.isDecelerating else { return }
+
+        let collapsedBy = expandedTopSafeAreaInset - safeAreaInsets.top
+        let offset = scrollView.contentOffset
+        let isScrolledToTop = abs(offset.y + scrollView.adjustedContentInset.top) < 1
+        guard collapsedBy > 0, isScrolledToTop else { return }
+
+        scrollView.setContentOffset(CGPoint(x: offset.x, y: offset.y - collapsedBy), animated: false)
+
+        // The scroll view shifts its offset again when the expanded bar grows the
+        // safe area, so settle it back at the top.
+        let top = -scrollView.adjustedContentInset.top
+        if scrollView.contentOffset.y < top {
+            scrollView.setContentOffset(CGPoint(x: offset.x, y: top), animated: false)
+        }
     }
 
     // MARK: Refresh Control

@@ -69,6 +69,18 @@ extension Visitable {
         visitableDidDeactivateWebView()
     }
 
+    func prepareVisitableScrollPosition(restoring: Bool) {
+        visitableView.prepareScrollPosition(restoring: restoring)
+    }
+
+    func expandVisitableCollapsedLargeTitle() {
+        guard let navigationController = visitableViewController.navigationController,
+              navigationController.navigationBar.prefersLargeTitles,
+              !navigationController.isNavigationBarHidden else { return }
+
+        visitableView.expandCollapsedLargeTitle()
+    }
+
     func updateVisitableScreenshot() {
         visitableView.updateScreenshot()
     }
