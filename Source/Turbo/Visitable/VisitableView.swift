@@ -44,6 +44,57 @@ open class VisitableView: UIView {
         webView?.isHidden = isShowingScreenshot
     }
 
+    // MARK: Large Title
+
+    /// The largest top safe area inset seen at the current size, which is the
+    /// inset while the navigation bar shows its large title.
+    private var expandedTopSafeAreaInset: CGFloat = 0
+    private var expandedTopSafeAreaInsetSize: CGSize = .zero
+
+    override open func layoutSubviews() {
+        super.layoutSubviews()
+        updateExpandedTopSafeAreaInset()
+    }
+
+    override open func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        updateExpandedTopSafeAreaInset()
+    }
+
+    private func updateExpandedTopSafeAreaInset() {
+        if bounds.size != expandedTopSafeAreaInsetSize {
+            expandedTopSafeAreaInsetSize = bounds.size
+            expandedTopSafeAreaInset = safeAreaInsets.top
+        } else {
+            expandedTopSafeAreaInset = max(expandedTopSafeAreaInset, safeAreaInsets.top)
+        }
+    }
+
+    /// Expands the navigation bar's large title again if it collapsed while the
+    /// page was loading and the web view is still scrolled to the top.
+    ///
+    /// The first paint of a page can change the web view's zoom scale, which
+    /// moves the content offset for a moment. The navigation bar follows that
+    /// offset and collapses, and UIKit doesn't expand it again on its own.
+    func expandCollapsedLargeTitle() {
+        guard let scrollView = webView?.scrollView,
+              !scrollView.isTracking, !scrollView.isDragging, !scrollView.isDecelerating else { return }
+
+        let collapsedBy = expandedTopSafeAreaInset - safeAreaInsets.top
+        let offset = scrollView.contentOffset
+        let isScrolledToTop = abs(offset.y + scrollView.adjustedContentInset.top) < 1
+        guard collapsedBy > 0, isScrolledToTop else { return }
+
+        scrollView.setContentOffset(CGPoint(x: offset.x, y: offset.y - collapsedBy), animated: false)
+
+        // The scroll view shifts its offset again when the expanded bar grows the
+        // safe area, so settle it back at the top.
+        let top = -scrollView.adjustedContentInset.top
+        if scrollView.contentOffset.y < top {
+            scrollView.setContentOffset(CGPoint(x: offset.x, y: top), animated: false)
+        }
+    }
+
     // MARK: Refresh Control
 
     open lazy var refreshControl: UIRefreshControl = {

@@ -200,6 +200,10 @@ extension Session: VisitDelegate {
     }
 
     func visitDidRender(_ visit: Visit) {
+        if visit is ColdBootVisit {
+            visit.visitable.expandVisitableCollapsedLargeTitle()
+        }
+
         visit.visitable.hideVisitableScreenshot()
         visit.visitable.hideVisitableActivityIndicator()
         visit.visitable.visitableDidRender()
