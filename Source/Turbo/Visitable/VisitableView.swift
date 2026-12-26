@@ -47,6 +47,27 @@ open class VisitableView: UIView {
     override open func layoutSubviews() {
         super.layoutSubviews()
         reinstallRefreshControlIfScrollViewResized()
+        layOutWebViewKeepingPulledContentOffset()
+    }
+
+    /// Lays out the web view, and puts its scroll position back when that
+    /// moved it while the user is pulling.
+    ///
+    /// A refresh that starts makes a navigation bar with large titles taller.
+    /// The web view then sets the frame of its scroll view again, and UIKit
+    /// moves a scroll view that is pulled past its edge back to that edge: the
+    /// page jumps under the finger.
+    private func layOutWebViewKeepingPulledContentOffset() {
+        guard let webView, webView.scrollView.isTracking else { return }
+
+        let scrollView = webView.scrollView
+        let contentOffset = scrollView.contentOffset
+        let size = scrollView.bounds.size
+        webView.layoutIfNeeded()
+
+        if scrollView.bounds.size == size, scrollView.contentOffset != contentOffset {
+            scrollView.contentOffset = contentOffset
+        }
     }
 
     // MARK: Refresh Control
