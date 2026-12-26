@@ -44,6 +44,11 @@ open class VisitableView: UIView {
         webView?.isHidden = isShowingScreenshot
     }
 
+    override open func layoutSubviews() {
+        super.layoutSubviews()
+        reinstallRefreshControlIfScrollViewResized()
+    }
+
     // MARK: Refresh Control
 
     open lazy var refreshControl: UIRefreshControl = {
@@ -72,6 +77,7 @@ open class VisitableView: UIView {
 
         #if !targetEnvironment(macCatalyst)
         scrollView.addSubview(refreshControl)
+        refreshControlScrollViewHeight = scrollView.bounds.height
 
         /// Infer refresh control's default height from its frame, if given.
         /// Otherwise fallback to 60 (the default height).
@@ -85,9 +91,66 @@ open class VisitableView: UIView {
         #endif
     }
 
+    /// The height of the web view's scroll view when the refresh control was
+    /// added to it.
+    private var refreshControlScrollViewHeight: CGFloat?
+
+    /// Adds the refresh control again when the web view's scroll view has
+    /// changed height since.
+    ///
+    /// UIKit works out how far a pull has to go to start a refresh when the
+    /// control is added, from the height of the scroll view, and doesn't update
+    /// it while a navigation bar with large titles hosts the control. A control
+    /// added before the web view is laid out keeps a distance of zero: it
+    /// refreshes after a few points, again and again during one pull.
+    private func reinstallRefreshControlIfScrollViewResized() {
+        guard let scrollView = webView?.scrollView, refreshControl.superview != nil,
+              scrollView.bounds.height != refreshControlScrollViewHeight,
+              !refreshControl.isRefreshing, !scrollView.isTracking else { return }
+
+        refreshControl.removeFromSuperview()
+        installRefreshControl()
+    }
+
     private func removeRefreshControl() {
+        stopEndingRefreshOnRelease()
         refreshControl.endRefreshing()
         refreshControl.removeFromSuperview()
+    }
+
+    private var isEndingRefreshOnRelease = false
+
+    /// Ends the refresh, once the user has let go of the web view.
+    ///
+    /// A refresh that ends during the pull that started it moves the page
+    /// under the finger, and the rest of that pull can start another one.
+    func finishRefreshing() {
+        guard let scrollView = webView?.scrollView, scrollView.isTracking else {
+            refreshControl.endRefreshing()
+            return
+        }
+
+        guard !isEndingRefreshOnRelease else { return }
+
+        isEndingRefreshOnRelease = true
+        scrollView.panGestureRecognizer.addTarget(self, action: #selector(endRefreshingOnRelease(_:)))
+    }
+
+    @objc private func endRefreshingOnRelease(_ panGestureRecognizer: UIPanGestureRecognizer) {
+        switch panGestureRecognizer.state {
+        case .ended, .cancelled, .failed:
+            stopEndingRefreshOnRelease()
+            refreshControl.endRefreshing()
+        default:
+            break
+        }
+    }
+
+    private func stopEndingRefreshOnRelease() {
+        guard isEndingRefreshOnRelease else { return }
+
+        isEndingRefreshOnRelease = false
+        webView?.scrollView.panGestureRecognizer.removeTarget(self, action: #selector(endRefreshingOnRelease(_:)))
     }
 
     @objc func refresh(_ sender: AnyObject) {
