@@ -74,7 +74,6 @@ open class VisitableView: UIView {
 
     open lazy var refreshControl: UIRefreshControl = {
         let refreshControl = UIRefreshControl()
-        refreshControl.translatesAutoresizingMaskIntoConstraints = false
         refreshControl.addTarget(self, action: #selector(refresh(_:)), for: .valueChanged)
         return refreshControl
     }()
@@ -97,18 +96,10 @@ open class VisitableView: UIView {
         guard let scrollView = webView?.scrollView, allowsPullToRefresh else { return }
 
         #if !targetEnvironment(macCatalyst)
-        scrollView.addSubview(refreshControl)
+        // UIKit places the control: in the navigation bar when that shows large
+        // titles, at the top of the scroll view otherwise.
+        scrollView.refreshControl = refreshControl
         refreshControlScrollViewHeight = scrollView.bounds.height
-
-        /// Infer refresh control's default height from its frame, if given.
-        /// Otherwise fallback to 60 (the default height).
-        let refreshControlHeight = refreshControl.frame.height > 0 ? refreshControl.frame.height : 60
-
-        NSLayoutConstraint.activate([
-            refreshControl.centerXAnchor.constraint(equalTo: centerXAnchor),
-            refreshControl.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
-            refreshControl.heightAnchor.constraint(equalToConstant: refreshControlHeight)
-        ])
         #endif
     }
 
@@ -125,17 +116,20 @@ open class VisitableView: UIView {
     /// added before the web view is laid out keeps a distance of zero: it
     /// refreshes after a few points, again and again during one pull.
     private func reinstallRefreshControlIfScrollViewResized() {
-        guard let scrollView = webView?.scrollView, refreshControl.superview != nil,
+        guard let scrollView = webView?.scrollView, scrollView.refreshControl === refreshControl,
               scrollView.bounds.height != refreshControlScrollViewHeight,
               !refreshControl.isRefreshing, !scrollView.isTracking else { return }
 
-        refreshControl.removeFromSuperview()
+        scrollView.refreshControl = nil
         installRefreshControl()
     }
 
     private func removeRefreshControl() {
         stopEndingRefreshOnRelease()
         refreshControl.endRefreshing()
+        if let scrollView = webView?.scrollView, scrollView.refreshControl === refreshControl {
+            scrollView.refreshControl = nil
+        }
         refreshControl.removeFromSuperview()
     }
 

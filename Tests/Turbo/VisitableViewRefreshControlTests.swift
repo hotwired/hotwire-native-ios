@@ -18,6 +18,32 @@ final class VisitableViewRefreshControlTests: XCTestCase {
         visitable.view.layoutIfNeeded()
     }
 
+    // UIKit then places the control: in a navigation bar with large titles, or at
+    // the top of the scroll view.
+    func test_activate_makesTheRefreshControlTheOneOfTheScrollView() {
+        visitable.activateVisitableWebView(webView)
+
+        XCTAssertTrue(webView.scrollView.refreshControl === refreshControl)
+        XCTAssertTrue(refreshControl.constraints.isEmpty)
+    }
+
+    func test_deactivate_takesTheRefreshControlOffTheScrollView() {
+        visitable.activateVisitableWebView(webView)
+
+        visitable.deactivateVisitableWebView()
+
+        XCTAssertNil(webView.scrollView.refreshControl)
+        XCTAssertNil(refreshControl.superview)
+    }
+
+    func test_turningPullToRefreshOff_takesTheRefreshControlOffTheScrollView() {
+        visitable.activateVisitableWebView(webView)
+
+        visitable.visitableView.allowsPullToRefresh = false
+
+        XCTAssertNil(webView.scrollView.refreshControl)
+    }
+
     // UIKit takes the distance a pull has to go from the height the scroll view
     // has when the refresh control is added, which is zero before the first layout.
     func test_layout_addsTheRefreshControlAgainOnceTheWebViewHasItsSize() {
