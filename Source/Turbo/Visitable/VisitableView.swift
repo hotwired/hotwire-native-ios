@@ -169,7 +169,16 @@ open class VisitableView: UIView {
     }
 
     @objc func refresh(_ sender: AnyObject) {
-        visitable?.visitableViewDidRequestRefresh()
+        // UIKit can leave a refresh control following the web view's scroll view
+        // after it was taken off it, so a pull on another screen starts this one
+        // too. Nothing would end that refresh, and the spinner would still be
+        // running when the web view comes back to this screen.
+        guard let visitable, webView?.scrollView.refreshControl === refreshControl else {
+            refreshControl.endRefreshing()
+            return
+        }
+
+        visitable.visitableViewDidRequestRefresh()
     }
 
     // MARK: Activity Indicator
