@@ -32,14 +32,15 @@ open class VisitableView: UIView {
         installRefreshControl()
         showOrHideWebView()
 
-        if !wasScrolledWhenDeactivated {
+        if scrolledDistanceWhenDeactivated == nil {
             revealTopOfContent()
         }
     }
 
     open func deactivateWebView() {
         if let scrollView = webView?.scrollView {
-            wasScrolledWhenDeactivated = scrollView.contentOffset.y > -scrollView.adjustedContentInset.top
+            let distance = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
+            scrolledDistanceWhenDeactivated = distance > 0 ? distance : nil
         }
         isRevealingTopOfContent = false
 
@@ -62,7 +63,8 @@ open class VisitableView: UIView {
 
     // MARK: Large Title
 
-    private var wasScrolledWhenDeactivated = false
+    /// How far below its top the page was scrolled, if it was.
+    private var scrolledDistanceWhenDeactivated: CGFloat?
     private var isRevealingTopOfContent = false
 
     /// Scrolls the web view to the top of its content, in a way that makes a
@@ -109,6 +111,25 @@ open class VisitableView: UIView {
               abs(scrollView.contentOffset.y + scrollView.adjustedContentInset.top) < 1 else { return }
 
         revealTopOfContent()
+    }
+
+    /// Puts a page that rendered at the top back at the scroll position its
+    /// screen had when the web view left it.
+    ///
+    /// Turbo restores that position itself as long as it remembers it. It
+    /// forgets it when the web view reloads on another screen, for example
+    /// after a pull to refresh there.
+    func restoreScrollPosition() {
+        guard let scrollView = webView?.scrollView,
+              let distance = scrolledDistanceWhenDeactivated,
+              !scrollView.isTracking, !scrollView.isDecelerating else { return }
+
+        let inset = scrollView.adjustedContentInset
+        guard abs(scrollView.contentOffset.y + inset.top) < 1 else { return }
+
+        let bottom = scrollView.contentSize.height + inset.bottom - scrollView.bounds.height
+        let y = max(-inset.top, min(distance - inset.top, bottom))
+        scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: y), animated: false)
     }
 
     /// Lays out the web view, and puts its scroll position back when that

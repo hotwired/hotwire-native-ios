@@ -202,6 +202,8 @@ extension Session: VisitDelegate {
     func visitDidRender(_ visit: Visit) {
         if visit is ColdBootVisit {
             visit.visitable.visitableView.expandLargeTitleAtTopOfContent()
+        } else if visit.options.action == .restore {
+            visit.visitable.visitableView.restoreScrollPosition()
         }
 
         visit.visitable.hideVisitableScreenshot()

@@ -75,6 +75,58 @@ final class VisitableViewLargeTitleTests: XCTestCase {
         XCTAssertLessThan(barHeight, expandedBarHeight)
     }
 
+    // MARK: A scrolled screen whose page rendered at the top
+
+    func test_restoreScrollPosition_scrollsBackToWhereTheScreenWasWhenTheWebViewLeft() {
+        scrollView.contentOffset.y = 300
+        window.layoutIfNeeded()
+        let offset = scrollView.contentOffset
+        root.deactivateVisitableWebView()
+        root.activateVisitableWebView(webView)
+        scrollView.contentOffset.y = -scrollView.adjustedContentInset.top
+
+        root.visitableView.restoreScrollPosition()
+
+        XCTAssertEqual(scrollView.contentOffset, offset)
+    }
+
+    func test_restoreScrollPosition_stopsAtTheEndOfAPageThatGotShorter() {
+        scrollView.contentOffset.y = 900
+        window.layoutIfNeeded()
+        root.deactivateVisitableWebView()
+        root.activateVisitableWebView(webView)
+        scrollView.contentSize.height = 1000
+        scrollView.contentOffset.y = -scrollView.adjustedContentInset.top
+
+        root.visitableView.restoreScrollPosition()
+
+        let end = 1000 + scrollView.adjustedContentInset.bottom - scrollView.bounds.height
+        XCTAssertEqual(scrollView.contentOffset.y, end)
+    }
+
+    func test_restoreScrollPosition_leavesAPageThatTurboScrolledAlone() {
+        scrollView.contentOffset.y = 300
+        window.layoutIfNeeded()
+        root.deactivateVisitableWebView()
+        root.activateVisitableWebView(webView)
+        scrollView.contentOffset.y = 120
+
+        root.visitableView.restoreScrollPosition()
+
+        XCTAssertEqual(scrollView.contentOffset.y, 120)
+    }
+
+    func test_restoreScrollPosition_leavesAScreenThatWasAtTheTopAlone() {
+        root.deactivateVisitableWebView()
+        root.activateVisitableWebView(webView)
+        window.layoutIfNeeded()
+        let offset = scrollView.contentOffset
+
+        root.visitableView.restoreScrollPosition()
+
+        XCTAssertEqual(scrollView.contentOffset, offset)
+    }
+
     // MARK: A title that collapsed while the page loaded
 
     func test_expandLargeTitleAtTopOfContent_expandsALargeTitleThatCollapsedAtTheTopOfThePage() {
