@@ -31,9 +31,18 @@ open class VisitableView: UIView {
         addFillConstraints(for: webView)
         installRefreshControl()
         showOrHideWebView()
+
+        if !wasScrolledWhenDeactivated {
+            revealTopOfContent()
+        }
     }
 
     open func deactivateWebView() {
+        if let scrollView = webView?.scrollView {
+            wasScrolledWhenDeactivated = scrollView.contentOffset.y > -scrollView.adjustedContentInset.top
+        }
+        isRevealingTopOfContent = false
+
         removeRefreshControl()
         webView?.removeFromSuperview()
         webView = nil
@@ -48,6 +57,58 @@ open class VisitableView: UIView {
         super.layoutSubviews()
         reinstallRefreshControlIfScrollViewResized()
         layOutWebViewKeepingPulledContentOffset()
+        settleAtTopOfContent()
+    }
+
+    // MARK: Large Title
+
+    private var wasScrolledWhenDeactivated = false
+    private var isRevealingTopOfContent = false
+
+    /// Scrolls the web view to the top of its content, in a way that makes a
+    /// navigation bar show its large title.
+    ///
+    /// The navigation bar collapses a large title when the scroll view is
+    /// scrolled, and doesn't expand it again when the offset is set back to
+    /// the top. It does when the scroll view is pulled down, so the offset
+    /// goes far above the top, and settles at the top in the layout that
+    /// follows, once the top inset of the expanded bar is known.
+    private func revealTopOfContent() {
+        guard let scrollView = webView?.scrollView else { return }
+
+        var offset = scrollView.contentOffset
+        offset.y = -scrollView.adjustedContentInset.top - scrollView.bounds.height
+        scrollView.setContentOffset(offset, animated: false)
+
+        isRevealingTopOfContent = true
+        setNeedsLayout()
+
+        // On screen, settle before the next frame.
+        window?.layoutIfNeeded()
+    }
+
+    private func settleAtTopOfContent() {
+        guard isRevealingTopOfContent, window != nil, let scrollView = webView?.scrollView else { return }
+
+        isRevealingTopOfContent = false
+
+        let top = -scrollView.adjustedContentInset.top
+        if scrollView.contentOffset.y < top {
+            scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: top), animated: false)
+        }
+    }
+
+    /// Shows the large title again when it collapsed while the page was loading.
+    ///
+    /// The first paint of a page can change the web view's zoom scale, which
+    /// moves the content offset for a moment. The navigation bar follows that
+    /// offset and collapses its large title.
+    func expandLargeTitleAtTopOfContent() {
+        guard let scrollView = webView?.scrollView,
+              !scrollView.isTracking, !scrollView.isDecelerating,
+              abs(scrollView.contentOffset.y + scrollView.adjustedContentInset.top) < 1 else { return }
+
+        revealTopOfContent()
     }
 
     /// Lays out the web view, and puts its scroll position back when that
