@@ -90,7 +90,7 @@ extension Visitable {
     }
 
     func visitableDidRefresh() {
-        visitableView.refreshControl.endRefreshing()
+        visitableView.finishRefreshing()
     }
 
     func visitableViewDidRequestRefresh() {
