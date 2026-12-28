@@ -33,6 +33,9 @@ extension DefaultHTTPServer {
                 startResponse("200 OK", [("Content-Type", "text/html")])
                 sendBody("<html></html>".data(using: .utf8)!)
                 sendBody(Data())
+            case "/cross-origin-redirect":
+                startResponse("302 Found", [("Location", "http://127.0.0.1:\(port)/")])
+                sendBody(Data())
             default:
                 startResponse("404 Not Found", [("Content-Type", "text/plain")])
                 sendBody(Data())

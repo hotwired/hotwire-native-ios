@@ -110,6 +110,39 @@ class SessionTests: XCTestCase {
         XCTAssertEqual(sessionDelegate.allFailedRequestErrors[1], .load(.notPresent))
     }
 
+    @MainActor
+    func test_coldBootVisit_whenRedirectedToAnotherOrigin_proposesTheVisitWithoutFailing() async throws {
+        let visitable = TestVisitable(url: url("/cross-origin-redirect"))
+        try await waitForProposedVisit { session.visit(visitable) }
+
+        XCTAssertEqual(sessionDelegate.proposedVisitLocation, URL(string: "http://127.0.0.1:8080/"))
+        XCTAssertTrue(sessionDelegate.sessionDidFinishRequestCalled)
+        XCTAssertFalse(sessionDelegate.sessionDidFailRequestCalled)
+        XCTAssertFalse(visitable.visitableView.activityIndicatorView.isAnimating)
+    }
+
+    @MainActor
+    func test_refresh_whenRedirectedToAnotherOrigin_endsWithoutFailing() async throws {
+        let visitable = TestVisitable(url: url("/cross-origin-redirect"))
+        // The refresh control only starts refreshing inside a window.
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        visitable.visitableView.frame = window.bounds
+        window.addSubview(visitable.visitableView)
+        window.isHidden = false
+
+        try await waitForProposedVisit { session.visit(visitable) }
+        session.visitableViewDidAppear(visitable)
+        sessionDelegate.sessionDidFailRequestCalled = false
+
+        try await waitForProposedVisit {
+            session.visitableDidRequestRefresh(visitable)
+            XCTAssertTrue(visitable.visitableView.isRefreshing)
+        }
+
+        XCTAssertFalse(sessionDelegate.sessionDidFailRequestCalled)
+        XCTAssertFalse(visitable.visitableView.isRefreshing)
+    }
+
     // MARK: - Server
 
     @MainActor
@@ -120,6 +153,19 @@ class SessionTests: XCTestCase {
         let visitable = TestVisitable(url: url(path))
         session.visit(visitable)
         await fulfillment(of: [expectation], timeout: timeout)
+    }
+
+    /// Waits for a proposed visit, and long enough for WebKit to report the canceled navigation.
+    @MainActor
+    private func waitForProposedVisit(after action: () -> Void) async throws {
+        let expectation = self.expectation(description: "Wait for a visit to be proposed.")
+        expectation.assertForOverFulfill = false
+        sessionDelegate.didChange = { expectation.fulfill() }
+        action()
+        await fulfillment(of: [expectation], timeout: defaultTimeout)
+
+        sessionDelegate.didChange = nil
+        try await Task.sleep(nanoseconds: 500_000_000)
     }
 
     private func url(_ path: String) -> URL {

@@ -57,7 +57,8 @@ class TestSessionDelegate: NSObject, SessionDelegate {
     var failedRequestError: HotwireNativeError? = nil
     var allFailedRequestErrors: [HotwireNativeError] = []
     var sessionDidFailRequestCalled = false { didSet { didChange?() }}
-    var sessionDidProposeVisitCalled = false
+    var sessionDidProposeVisitCalled = false { didSet { didChange?() }}
+    var proposedVisitLocation: URL?
     var sessionDidProposeVisitToCrossOriginRedirectWasCalled = false
     var sessionDidProposeVisitToCrossOriginRedirectLocation: URL?
 
@@ -88,6 +89,7 @@ class TestSessionDelegate: NSObject, SessionDelegate {
     }
 
     func session(_ session: Session, didProposeVisit proposal: VisitProposal) {
+        proposedVisitLocation = proposal.url
         sessionDidProposeVisitCalled = true
     }
 
