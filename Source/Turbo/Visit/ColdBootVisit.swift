@@ -88,6 +88,11 @@ extension ColdBootVisit: WKNavigationDelegate {
         if redirectIsCrossOrigin {
             log("Cross-origin redirect detected: \(location) -> \(url).")
             decisionHandler(.cancel)
+            // WebKit reports the canceled navigation as a failure, so end the visit
+            // here instead of letting it fail with an error.
+            cancel()
+            delegate?.visitDidFail(self)
+            delegate?.visitDidFinish(self)
             delegate?.visitDidProposeVisitToLocation(url)
             return
         }
