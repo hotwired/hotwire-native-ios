@@ -426,6 +426,63 @@ final class NavigationHierarchyControllerTests: XCTestCase {
         XCTAssert(navigationController.viewControllers.last is VisitableViewController)
     }
 
+    // A navigation controller forwards `dismiss` to its presenter when it presents nothing itself,
+    // so an unguarded call closes the screen that presents the navigator, e.g. a host sheet.
+    func test_default_default_default_withoutModal_doesNotDismiss() {
+        let (navigator, navigationController) = makeDismissCountingNavigator()
+
+        navigator.route(oneURL)
+        navigator.route(twoURL)
+
+        XCTAssertEqual(navigationController.viewControllers.count, 2)
+        XCTAssertEqual(navigationController.dismissCallCount, 0)
+    }
+
+    func test_default_default_replace_withoutModal_doesNotDismiss() {
+        let (navigator, navigationController) = makeDismissCountingNavigator()
+
+        navigator.route(oneURL)
+        navigator.route(VisitProposal(path: "/two", presentation: .replace))
+
+        XCTAssertEqual(navigationController.viewControllers.count, 1)
+        XCTAssertEqual(navigationController.dismissCallCount, 0)
+    }
+
+    func test_default_any_clearAll_withoutModal_doesNotDismiss() {
+        let (navigator, navigationController) = makeDismissCountingNavigator()
+
+        navigator.route(oneURL)
+        navigator.route(twoURL)
+        navigator.route(VisitProposal(presentation: .clearAll))
+
+        XCTAssertEqual(navigationController.viewControllers.count, 1)
+        XCTAssertEqual(navigationController.dismissCallCount, 0)
+    }
+
+    func test_default_any_replaceRoot_withoutModal_doesNotDismiss() {
+        let (navigator, navigationController) = makeDismissCountingNavigator()
+
+        navigator.route(oneURL)
+        navigator.route(twoURL)
+        navigator.route(VisitProposal(presentation: .replaceRoot))
+
+        XCTAssertEqual(navigationController.viewControllers.count, 1)
+        XCTAssertEqual(navigationController.dismissCallCount, 0)
+    }
+
+    func test_modal_default_default_dismissesModalOnce() {
+        let (navigator, navigationController) = makeDismissCountingNavigator()
+
+        navigator.route(oneURL)
+        navigator.route(VisitProposal(path: "/new", context: .modal))
+        XCTAssertNotNil(navigationController.presentedViewController)
+
+        navigator.route(twoURL)
+
+        XCTAssertNil(navigationController.presentedViewController)
+        XCTAssertEqual(navigationController.dismissCallCount, 1)
+    }
+
     func test_presentingUIAlertController_doesNotWrapInNavigationController() {
         navigator.delegate = alertControllerDelegate
 
@@ -665,6 +722,23 @@ final class NavigationHierarchyControllerTests: XCTestCase {
 
     private let window = UIWindow()
 
+    // A navigator whose main navigation controller counts the `dismiss` calls it receives.
+    private func makeDismissCountingNavigator() -> (Navigator, DismissCountingNavigationController) {
+        let countingNavigationController = DismissCountingNavigationController()
+        let navigator = Navigator(
+            session: session,
+            modalSession: modalSession,
+            configuration: .init(name: "Test", startLocation: oneURL)
+        )
+        navigator.hierarchyController = NavigationHierarchyController(
+            delegate: navigator,
+            navigationController: countingNavigationController,
+            modalNavigationController: modalNavigationController
+        )
+        loadNavigationControllerInWindow(countingNavigationController)
+        return (navigator, countingNavigationController)
+    }
+
     // A navigator whose delegate routes custom, non-`Visitable` view controllers, wired to the
     // same navigation controllers the test asserts against.
     private func makeCustomViewControllerNavigator() -> Navigator {
@@ -788,5 +862,16 @@ private final class DelayedDismissalNavigationController: TestableNavigationCont
         presentedViewController = nil
         dismissalCompletion?()
         dismissalCompletion = nil
+    }
+}
+
+// MARK: - DismissCountingNavigationController
+
+private final class DismissCountingNavigationController: TestableNavigationController {
+    private(set) var dismissCallCount = 0
+
+    override func dismiss(animated flag: Bool, completion: (() -> Void)? = nil) {
+        dismissCallCount += 1
+        super.dismiss(animated: flag, completion: completion)
     }
 }

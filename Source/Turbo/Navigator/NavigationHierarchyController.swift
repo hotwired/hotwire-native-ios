@@ -86,7 +86,7 @@ class NavigationHierarchyController {
     }
 
     func clearAll(animated: Bool) {
-        navigationController.dismiss(animated: animated)
+        dismissModal(animated: animated)
         navigationController.popToRootViewController(animated: animated)
         refreshIfTopViewControllerIsVisitable(from: .main)
     }
@@ -120,7 +120,7 @@ class NavigationHierarchyController {
                 delegate.visit(visitable, on: .main, with: proposal.options)
             }
             let willReplaceModalContext = isInModalContext
-            navigationController.dismiss(animated: proposal.animated)
+            dismissModal(animated: proposal.animated)
             pushOrReplace(on: navigationController,
                           with: controller,
                           via: proposal,
@@ -199,7 +199,7 @@ class NavigationHierarchyController {
             if let visitable = controller as? Visitable {
                 delegate.visit(visitable, on: .main, with: proposal.options)
             }
-            navigationController.dismiss(animated: proposal.animated)
+            dismissModal(animated: proposal.animated)
             navigationController.replaceLastViewController(with: controller)
         case .modal:
             if let visitable = controller as? Visitable {
@@ -243,7 +243,7 @@ class NavigationHierarchyController {
             delegate.visit(visitable, on: .main, with: .init(action: .replace))
         }
 
-        navigationController.dismiss(animated: proposal.animated)
+        dismissModal(animated: proposal.animated)
         navigationController.setViewControllers([controller], animated: proposal.animated)
     }
     
